@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	core "github.com/abjelosevic88/pocket-homelab-core/sdk"
 	"github.com/abjelosevic88/pocket-homelab-karaoke/internal/store"
 )
 
@@ -539,7 +540,7 @@ func (s *Server) handlePhotoAlbums(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v, err := getJSONFrom(r.Context(), sib, "/api/v1/immich/albums", nil)
+	v, err := getJSONFrom(r.Context(), sib, core.PhotosAlbumsPath, nil)
 	if err != nil {
 		s.appFail(w, appPhotos, err)
 		return
@@ -547,7 +548,7 @@ func (s *Server) handlePhotoAlbums(w http.ResponseWriter, r *http.Request) {
 	out := []map[string]any{}
 	for _, a := range rows(v, "albums") {
 		if id := str(a, "id"); reUUID.MatchString(id) {
-			out = append(out, map[string]any{"id": id, "name": str(a, "albumName"), "count": num(a, "assetCount")})
+			out = append(out, map[string]any{"id": id, "name": str(a, "name"), "count": num(a, "count")})
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"albums": out})
@@ -572,12 +573,12 @@ func (s *Server) screenPhotos(ctx context.Context, uid int64) ([]string, error) 
 	if err != nil {
 		return nil, err
 	}
-	res, err := postJSONTo(ctx, sib, "/api/v1/immich/search/metadata", map[string]any{"albumIds": []string{st.PhotosAlbum}, "type": "IMAGE", "size": 60, "order": "desc"})
+	res, err := postJSONTo(ctx, sib, core.PhotosSearchPath, core.PhotoQuery{AlbumID: st.PhotosAlbum, Kind: "image", Limit: 60})
 	if err != nil {
 		return nil, err
 	}
 	ids := []string{}
-	for _, m := range rows(obj(res, "assets")["items"]) {
+	for _, m := range rows(res["items"]) {
 		if id := str(m, "id"); reUUID.MatchString(id) {
 			ids = append(ids, id)
 		}
@@ -625,7 +626,7 @@ func (s *Server) handleScreenPhoto(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	b, ctype, err := sib.client.Bytes(ctx, "/api/v1/immich/assets/"+id+"/thumbnail", url.Values{"size": {"preview"}}, 20<<20)
+	b, ctype, err := sib.client.Bytes(ctx, core.PhotoThumbnailPath(id, "preview"), nil, 20<<20)
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
